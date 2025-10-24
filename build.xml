@@ -1,105 +1,152 @@
-<project name="TeamProject" default="run" basedir="." xmlns:if="ant:if" xmlns:unless="ant:unless">
-
-    <description>
-        Build file for the team's collected Java solutions.
-        This script handles cleaning, compiling, running, documentation, and packaging.
-    </description>
+<?xml version="1.0" encoding="UTF-8"?>
+<project name="CS311-ApacheAnt" default="jar" basedir=".">
 
     <property file="build.properties"/>
 
-    <path id="project.classpath">
-        <pathelement location="${classes.dir}"/>
+    <property name="src.dir" value="src"/>
+    <property name="build.dir" value="build"/>
+    <property name="classes.dir" value="${build.dir}/classes"/>
+    <property name="doc.dir" value="doc"/>
+    <property name="dist.dir" value="dist"/>
+    <property name="lib.dir" value="lib"/>
+
+    <property name="test.dir" value="test"/>
+    <property name="test.classes.dir" value="${build.dir}/test-classes"/>
+    <property name="test.report.dir" value="${build.dir}/test-reports"/>
+
+    <property name="main.class" value="com.team.MainApp"/>
+    <property name="jar.name" value="MyProject.jar"/>
+    <property name="doc.jar.name" value="MyProject-doc.jar"/>
+
+    <path id="main.classpath">
+        <fileset dir="${lib.dir}">
+            <exclude name="junit*"/>
+            <exclude name="hamcrest*"/>
+            <exclude name="apiguardian*"/>
+            <exclude name="opentest*"/>
+        </fileset>
     </path>
 
-    <target name="init" description="Creates the required directory structure.">
-        <tstamp/>
-        <mkdir dir="${build.dir}"/>
-        <mkdir dir="${classes.dir}"/>
-        <mkdir dir="${dist.dir}"/>
-        <mkdir dir="${doc.dir}"/>
-    </target>
+    <path id="junit5.classpath">
+        <fileset dir="${lib.dir}">
+            <include name="junit-jupiter-api-*.jar"/>
+            <include name="junit-jupiter-engine-*.jar"/>
+            <include name="junit-platform-launcher-*.jar"/>
+            <include name="junit-platform-engine-*.jar"/>
+            <include name="junit-platform-commons-*.jar"/>
+            <include name="opentest4j-*.jar"/>
+            <include name="apiguardian-api-*.jar"/>
+        </fileset>
+    </path>
 
-    <target name="clean" description="Deletes all generated files and directories.">
+    <path id="test.compile.classpath">
+        <path refid="main.classpath"/>
+        <path location="${classes.dir}"/>
+        <path refid="junit5.classpath"/>
+    </path>
+
+    <path id="test.run.classpath">
+        <path refid="test.compile.classpath"/>
+        <path location="${test.classes.dir}"/>
+    </path>
+
+    <target name="clean" description="Deletes all generated files and directories">
+        <echo>🧹 Cleaning project...</echo>
         <delete dir="${build.dir}"/>
         <delete dir="${dist.dir}"/>
         <delete dir="${doc.dir}"/>
     </target>
 
-
-    <target name="compile-all" depends="init" description="Compiles the entire Java source code.">
-        <javac srcdir="${src.dir}" destdir="${classes.dir}" includeantruntime="false" debug="true">
-            <classpath refid="project.classpath"/>
-        </javac>
-        <echo>Successfully compiled all source files.</echo>
+    <target name="init" description="Creates the necessary build directories">
+        <echo>Creating build directories...</echo>
+        <mkdir dir="${classes.dir}"/>
+        <mkdir dir="${test.classes.dir}"/>
+        <mkdir dir="${test.report.dir}"/>
+        <mkdir dir="${dist.dir}"/>
     </target>
 
-    <target name="compile-single" depends="init" description="Compiles a single specified Java file. Use -Dfile=&lt;path&gt;">
-        <fail message="You must specify which file to compile. Use -Dfile=path/to/your/File.java" unless="file"/>
-        <javac srcdir="." destdir="${classes.dir}" includes="${file}" includeantruntime="false" debug="true">
-            <classpath refid="project.classpath"/>
+    <target name="compile" depends="init" description="Compiles the main project source code">
+        <echo>Compiling main source code...</echo>
+        <javac srcdir="${src.dir}" destdir="${classes.dir}" includeantruntime="false"
+               debug="true" debuglevel="lines,vars,source">
+            <classpath refid="main.classpath"/>
         </javac>
-        <echo>Successfully compiled ${file}.</echo>
     </target>
 
-    <target name="run" depends="compile-all" description="Executes the designated main file of the project.">
+    <target name="compile-single" depends="init" description="Compiles a single, specified Java file">
+        <fail message="Property 'file.to.compile' is not set." unless="file.to.compile"/>
+        <echo>Compiling single file: ${file.to.compile}</echo>
+        <javac srcdir="${src.dir}" destdir="${classes.dir}" includeantruntime="false"
+               includes="${file.to.compile}"
+               debug="true" debuglevel="lines,vars,source">
+            <classpath refid="main.classpath"/>
+        </javac>
+    </target>
+
+    <target name="compile-tests" depends="compile" description="Compiles the test code">
+        <echo>Compiling test code...</echo>
+        <javac srcdir="${test.dir}" destdir="${test.classes.dir}" includeantruntime="false"
+               debug="true" debuglevel="lines,vars,source">
+            <classpath refid="test.compile.classpath"/>
+        </javac>
+    </target>
+
+    <target name="run" depends="compile" description="Runs the project's main file">
+        <echo>Running main class: ${main.class}</echo>
         <java classname="${main.class}" fork="true">
-            <classpath refid="project.classpath"/>
+            <classpath>
+                <path refid="main.classpath"/>
+                <path location="${classes.dir}"/>
+            </classpath>
         </java>
     </target>
 
-    <target name="run-file" description="Compiles and runs a single file with a main method. Use -Dfile=&lt;path&gt;">
-        <fail message="You must specify which file to run. Use -Dfile=path/to/your/File.java" unless="file"/>
-
-        <antcall target="compile-single">
-            <param name="file" value="${file}"/>
-        </antcall>
-
-        <pathconvert property="run.class.name" dirsep=".">
-            <path>
-                <pathelement location="${file}"/>
-            </path>
-            <map from="${src.dir}/" to=""/>
-            <map from=".java" to=""/>
-        </pathconvert>
-
-        <echo>Executing class: ${run.class.name}</echo>
-        <java classname="${run.class.name}" fork="true">
-            <classpath refid="project.classpath"/>
+    <target name="run-supplied" depends="compile" description="Runs a user-supplied class with a main method">
+        <fail message="Property 'exec.class' is not set. Use -Dexec.class=..." unless="exec.class"/>
+        <echo>Running supplied class: ${exec.class}</echo>
+        <java classname="${exec.class}" fork="true">
+            <classpath>
+                <path refid="main.classpath"/>
+                <path location="${classes.dir}"/>
+            </classpath>
         </java>
     </target>
 
-    <target name="doc" description="Generates Javadoc documentation for the project.">
-        <javadoc packagenames="com.team.*"
-                 sourcepath="${src.dir}"
-                 destdir="${doc.dir}"
-                 author="true"
-                 version="true"
-                 use="true"
-                 windowtitle="${project.name} API Documentation">
-            <doctitle><![CDATA[<h1>${project.name}</h1>]]></doctitle>
-            <bottom><![CDATA[<i>Copyright &#169; 2025 ${team.name}. All Rights Reserved.</i>]]></bottom>
+    <target name="test" depends="compile-tests" description="Runs the JUnit 5 tests">
+        <echo>Running JUnit 5 tests...</echo>
+        <junit printsummary="yes" haltonfailure="yes">
+            <classpath refid="test.run.classpath"/>
+
+            <formatter type="plain" usefile="false"/> <formatter type="xml" usefile="true"/> <batchtest fork="yes" todir="${test.report.dir}">
+            <fileset dir="${test.classes.dir}"> <include name="**/*Test.class"/>
+            </fileset>
+        </batchtest>
+        </junit>
+    </target>
+
+    <target name="doc" depends="compile" description="Generates Javadoc for the project">
+        <echo>Generating Javadoc in '${doc.dir}'...</echo>
+        <mkdir dir="${doc.dir}"/>
+        <javadoc destdir="${doc.dir}" access="private" sourcepath="${src.dir}"
+                 packagenames="com.team.*">
+            <classpath refid="main.classpath"/>
         </javadoc>
-        <echo>Javadoc generated in '${doc.dir}' directory.</echo>
     </target>
 
-    <target name="jar" depends="compile-all, doc" description="Creates two JAR files: one for classes and one for docs.">
-        <jar destfile="${dist.dir}/${jar.classes.file}" basedir="${classes.dir}">
+    <target name="jar-classes" depends="compile" description="Creates a JAR of the compiled classes">
+        <echo>Creating JAR file for classes...</echo>
+        <jar destfile="${dist.dir}/${jar.name}" basedir="${classes.dir}">
             <manifest>
                 <attribute name="Main-Class" value="${main.class}"/>
-                <attribute name="Implementation-Title" value="${project.name}"/>
-                <attribute name="Implementation-Version" value="${project.version}"/>
-                <attribute name="Implementation-Vendor" value="${team.name}"/>
             </manifest>
         </jar>
-        <echo>Created executable JAR: ${dist.dir}/${jar.classes.file}</echo>
-
-        <jar destfile="${dist.dir}/${jar.doc.file}" basedir="${doc.dir}"/>
-        <echo>Created documentation JAR: ${dist.dir}/${jar.doc.file}</echo>
-        <echo>All JAR files are located in the '${dist.dir}' directory.</echo>
     </target>
 
-    <target name="rebuild" depends="clean, jar" description="Performs a full clean build: cleans, compiles, creates docs, and packages into JARs.">
-        <echo>Project has been completely rebuilt.</echo>
+    <target name="jar-doc" depends="doc" description="Creates a JAR of the documentation">
+        <echo>Creating JAR file for documentation...</echo>
+        <jar destfile="${dist.dir}/${doc.jar.name}" basedir="${doc.dir}"/>
     </target>
+
+    <target name="jar" depends="jar-classes, jar-doc" description="Creates both the class and doc JARs"/>
 
 </project>
